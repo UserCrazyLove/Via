@@ -11,13 +11,6 @@ on:
       - '**/*.md'
       - '**/*.txt'
       - '.gitignore'
-  pull_request:
-    branches:
-      - master
-    paths-ignore:
-      - '**/*.md'
-      - '**/*.txt'
-      - '.gitignore'
   workflow_dispatch:
 
 permissions:
@@ -27,7 +20,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     concurrency:
-      group: ${{ github.workflow }}-build-${{ github.event.pull_request.number || github.ref }}
+      group: ${{ github.workflow }}-build-${{ github.ref }}
       cancel-in-progress: true
     steps:
       - name: Checkout
@@ -51,16 +44,14 @@ jobs:
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
 
       - name: Decode release keystore
-        if: github.event_name != 'pull_request'
         run: |
           echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/via-keystore.jks"
           test -s "$RUNNER_TEMP/via-keystore.jks" || {
-            echo "::error::ANDROID_KEYSTORE_BASE64 is missing or not valid base64; master builds must be release-signed"
+            echo "::error::ANDROID_KEYSTORE_BASE64 is missing or not valid base64; release builds must be release-signed"
             exit 1
           }
 
       - name: Build the release APK (webview engine)
-        if: github.event_name != 'pull_request'
         env:
           ANDROID_KEYSTORE_FILE: ${{ runner.temp }}/via-keystore.jks
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -68,24 +59,11 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: gradle :app:assembleWebviewRelease
 
-      - name: Build debug APKs (both engines)
-        if: github.event_name == 'pull_request'
-        run: gradle :app:assembleDebug
-
       - name: Upload the release APK
-        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v4
         with:
           name: apk-release
           path: app/build/outputs/apk/webview/release/*.apk
-          if-no-files-found: error
-
-      - name: Upload debug APKs
-        if: github.event_name == 'pull_request'
-        uses: actions/upload-artifact@v4
-        with:
-          name: apk-debug
-          path: app/build/outputs/apk/*/debug/*.apk
           if-no-files-found: error
 
   release:
