@@ -107,6 +107,9 @@ class BrowserPreferences(context: Context) {
 
     /** w9.k.z1/z2: the element-menu ids hidden behind More options. */
     var hiddenContextMenus: String? get() = string("hiddenctxmenus", null); set(value) = putString("hiddenctxmenus", value)
+    /** z8.t7: the user's own proxy, e.g. socks5://user:pass@host:1080, routed through the app. */
+    var proxyEnabled: Boolean get() = getBoolean("proxyenabled", false); set(value) = putBoolean("proxyenabled", value)
+    var proxyUrl: String get() = string("proxyurl", "") ?: ""; set(value) = putString("proxyurl", value.trim())
     var skin: String get() = string("skin", "") ?: ""; set(value) = putString("skin", value)
     var cssTheme: String? get() = decodedString("csstheme"); set(value) = putEncodedString("csstheme", value?.trim())
     var readerCustomCss: String? get() = string("readercustomcss", null); set(value) = putString("readercustomcss", value)

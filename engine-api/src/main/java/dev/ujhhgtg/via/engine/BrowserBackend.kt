@@ -41,7 +41,16 @@ interface BrowserBackend {
     /** May block; call off the main thread. */
     fun clearCookies(context: Context)
     fun clearLocationPermissions()
+
+    /**
+     * Routes every request through [proxy], or restores the system setting when null. Neither
+     * engine can send proxy credentials, so [proxy] must accept unauthenticated clients.
+     */
+    fun setProxy(proxy: EngineProxy?) {}
 }
+
+/** An unauthenticated HTTP proxy the engine should send all of its traffic to. */
+data class EngineProxy(val host: String, val port: Int)
 
 /** Suspending, since some engines (GeckoView) only expose cookies asynchronously. Callable from any thread. */
 interface CookieAccess {

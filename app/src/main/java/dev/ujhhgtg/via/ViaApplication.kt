@@ -15,6 +15,8 @@ class ViaApplication : Application() {
             // pa.c.a -> z8.j0.c: installed expansion replacement follows the saved app flag.
             dev.ujhhgtg.via.browser.script.BuiltinExpandScript.setEnabled(this,
                 dev.ujhhgtg.via.data.BrowserPreferences(this).appFlags and 1024 != 0)
+            // z8.t7: the loopback proxy must be up before the engine's first request.
+            dev.ujhhgtg.via.proxy.ProxyManager.apply(this)
         }
     }
 }

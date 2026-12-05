@@ -4,8 +4,9 @@ import android.os.Bundle
 import android.view.View
 import dev.ujhhgtg.via.R
 import dev.ujhhgtg.via.Shell
-import dev.ujhhgtg.via.data.BrowserPreferences
 import dev.ujhhgtg.via.common.GeneratedDocumentState
+import dev.ujhhgtg.via.data.BrowserPreferences
+import dev.ujhhgtg.via.proxy.ProxyManager
 import dev.ujhhgtg.via.ui.dialog.ViaDialog
 
 /** hb.z: original row IDs/order, platform gates, flag inversions and warning entry. */
@@ -21,6 +22,11 @@ class AdvancedSettingsFragment : SettingsListFragment() {
         list.adapter = rows
         bindRows()
     }
+    /** The proxy row summarises another screen, so refresh it when that screen pops back. */
+    override fun onHiddenChanged(hidden: Boolean) {
+        super.onHiddenChanged(hidden)
+        if (!hidden && ::rows.isInitialized) bindRows()
+    }
     private fun bindRows() = rows.submit(buildList {
         add(SettingsToggleRow(4, getString(R.string.save_data), getString(R.string.save_data_description), preferences.saveData))
         add(SettingsToggleRow(1, getString(R.string.show_sniffer_btn_automatically), checked = preferences.showSnifferButton))
@@ -30,8 +36,10 @@ class AdvancedSettingsFragment : SettingsListFragment() {
         add(SettingsToggleRow(7, getString(R.string.disable_custom_tabs), getString(R.string.disable_custom_tabs_description), preferences.disableCustomTabs))
         add(SettingsToggleRow(5, getString(R.string.title_disable_safe_browsing), getString(R.string.title_disable_safe_browsing_description), !preferences.safeBrowsing))
         add(SettingsRow(6, getString(R.string.title_ignore_ssl_warnings), getString(R.string.title_ignore_ssl_warnings_description)))
+        add(SettingsRow(9, getString(R.string.settings_proxy), ProxyManager.describe(requireContext()) ?: getString(R.string.settings_proxy_off)))
     })
     private fun clicked(row: SettingsRow) {
+        if (row.id == 9) { (requireActivity() as Shell).navigate(ProxySettingsFragment()); return }
         if (row.id == 6) { ignoredSslWarnings(); return }
         val enabled = !(row as SettingsToggleRow).checked
         when (row.id) {

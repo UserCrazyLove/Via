@@ -11,6 +11,7 @@ import dev.ujhhgtg.via.engine.Capabilities
 import dev.ujhhgtg.via.engine.CookieAccess
 import dev.ujhhgtg.via.engine.EngineConfig
 import dev.ujhhgtg.via.engine.EnginePage
+import dev.ujhhgtg.via.engine.EngineProxy
 import dev.ujhhgtg.via.engine.PageEvents
 import kotlinx.coroutines.suspendCancellableCoroutine
 import org.json.JSONObject
@@ -21,6 +22,7 @@ import org.mozilla.geckoview.GeckoRuntimeSettings
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.StorageController
 import org.mozilla.geckoview.WebExtension
+import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.resume
 
@@ -68,15 +70,52 @@ object GeckoBackend : BrowserBackend {
 
     override fun createPage(context: Context, events: PageEvents): EnginePage = GeckoPage(context, runtime(context), events)
 
-    /** The process runtime, created on first use. Main thread only. */
-    internal fun runtime(context: Context): GeckoRuntime = runtime ?: GeckoRuntime.create(
-        context.applicationContext,
-        GeckoRuntimeSettings.Builder()
+    /** A proxy change only reaches Gecko when its runtime is created, so it lands on the next launch. */
+    private var proxy: EngineProxy? = null
+
+    override fun setProxy(proxy: EngineProxy?) {
+        if (this.proxy == proxy) return
+        this.proxy = proxy
+        if (runtime != null) Log.i(TAG, "Proxy changes reach GeckoView after the app restarts")
+    }
+
+    /** Gecko reads the proxy prefs only while starting, hence the config file rather than a setter. */
+    private fun proxyConfigFile(context: Context): String? {
+        val endpoint = proxy ?: return null
+        return runCatching {
+            val file = File(context.filesDir, "geckoview-proxy.yaml")
+            file.writeText(
+                """
+                prefs:
+                  network.proxy.type: 1
+                  network.proxy.share_proxy_settings: true
+                  network.proxy.http: "${endpoint.host}"
+                  network.proxy.http_port: ${endpoint.port}
+                  network.proxy.ssl: "${endpoint.host}"
+                  network.proxy.ssl_port: ${endpoint.port}
+                """.trimIndent() + "\n",
+            )
+            file.absolutePath
+        }.getOrElse { error ->
+            Log.w(TAG, "Cannot write the GeckoView proxy configuration", error)
+            null
+        }
+    }
+
+    private fun runtimeSettings(context: Context): GeckoRuntimeSettings {
+        val builder = GeckoRuntimeSettings.Builder()
             .consoleOutput(true)
             .aboutConfigEnabled(true)
             // addons.mozilla.org's "Add to Firefox" uses navigator.mozAddonManager.
             .extensionsWebAPIEnabled(true)
-            .build(),
+        proxyConfigFile(context)?.let { builder.configFilePath(it) }
+        return builder.build()
+    }
+
+    /** The process runtime, created on first use. Main thread only. */
+    internal fun runtime(context: Context): GeckoRuntime = runtime ?: GeckoRuntime.create(
+        context.applicationContext,
+        runtimeSettings(context.applicationContext),
     ).also { created ->
         runtime = created
         GeckoExtensions.attach(created)

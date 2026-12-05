@@ -13,9 +13,12 @@ import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewDatabase
 import androidx.webkit.CookieManagerCompat
+import androidx.webkit.ProxyConfig
+import androidx.webkit.ProxyController
 import androidx.webkit.WebViewFeature
 import dev.ujhhgtg.via.engine.BrowserBackend
 import dev.ujhhgtg.via.engine.CookieAccess
+import dev.ujhhgtg.via.engine.EngineProxy
 import dev.ujhhgtg.via.engine.EnginePage
 import dev.ujhhgtg.via.engine.PageEvents
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -112,6 +115,22 @@ object WebViewBackend : BrowserBackend {
     }
 
     override fun clearLocationPermissions() = GeolocationPermissions.getInstance().clearAll()
+
+    /**
+     * WebView only accepts an unauthenticated proxy rule, so credentials are handled by the app's
+     * loopback proxy. The override is process-wide and also applies to WebViews created later.
+     */
+    override fun setProxy(proxy: EngineProxy?) {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) return
+        val controller = ProxyController.getInstance()
+        val executor = java.util.concurrent.Executor { command -> command.run() }
+        if (proxy == null) {
+            controller.clearProxyOverride(executor) {}
+        } else {
+            val config = ProxyConfig.Builder().addProxyRule("${proxy.host}:${proxy.port}").build()
+            controller.setProxyOverride(config, executor) {}
+        }
+    }
 
     override val cookies: CookieAccess = object : CookieAccess {
         override suspend fun get(url: String): String? = runCatching { CookieManager.getInstance().getCookie(url) }.getOrNull()

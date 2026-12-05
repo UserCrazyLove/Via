@@ -107,6 +107,15 @@
     <string name="settings_operation">操作设定</string>
     <string name="settings_privacy">隐私</string>
     <string name="settings_advanced">高级</string>
+    <string name="settings_proxy">代理</string>
+    <string name="settings_proxy_off">未启用</string>
+    <string name="settings_proxy_enable">启用代理</string>
+    <string name="settings_proxy_server">代理服务器</string>
+    <string name="settings_proxy_server_none">未设置</string>
+    <string name="settings_proxy_server_hint">socks5://用户名:密码@主机:端口</string>
+    <string name="settings_proxy_invalid">不支持的代理地址</string>
+    <string name="settings_proxy_formats">支持的地址</string>
+    <string name="settings_proxy_formats_description">http://用户名:密码@主机:端口 或 socks5://用户名:密码@主机:端口。账号密码只保存在本应用内，由本应用转发所有请求。GeckoView 内核需重启应用后生效。</string>
     <string name="settings_about">关于</string>
     <string name="url_box">地址栏内容</string>
     <string name="url_box_domain">域名</string>
