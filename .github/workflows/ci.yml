@@ -4,6 +4,9 @@ on:
   push:
     branches:
       - master
+    # Tag pushes publish a GitHub release; GitHub does not evaluate path filters for tags.
+    tags:
+      - 'v*'
     paths-ignore:
       - '**/*.md'
       - '**/*.txt'
@@ -88,11 +91,12 @@ jobs:
   release:
     needs: build
     runs-on: ubuntu-latest
-    # Publishes only for matching release commits on Ujhhgtg/Via master; forks never publish.
+    # Publishes only for v* tag pushes on UserCrazyLove/Via; forks never publish.
     if: >-
       needs.build.result == 'success' &&
-      github.repository == 'Ujhhgtg/Via' &&
-      github.event_name == 'push' && github.ref == 'refs/heads/master'
+      github.repository == 'UserCrazyLove/Via' &&
+      github.event_name == 'push' &&
+      startsWith(github.ref, 'refs/tags/v')
     permissions:
       contents: write
     concurrency:
@@ -111,73 +115,66 @@ jobs:
           name: apk-release
           path: apks
 
-      - name: Parse release commit message
-        id: parse
-        env:
-          MESSAGE: ${{ github.event.head_commit.message }}
+      - name: Resolve version from the tag
+        id: version
         run: |
-          first_line=$(printf '%s\n' "$MESSAGE" | head -n1)
-          version=$(printf '%s' "$first_line" | sed -n 's/^chore: \([^ ]*\) ([0-9]*)$/\1/p')
-          code=$(printf '%s' "$first_line" | sed -n 's/^chore: \([^ ]*\) (\([0-9]*\))$/\2/p')
-          if [[ -n "$version" && -n "$code" ]]; then
-            echo "publish=true" >> "$GITHUB_OUTPUT"
+          tag="$GITHUB_REF_NAME"
+          version="${tag#v}"
+          if [[ -z "$version" || "$version" == "$tag" ]]; then
+            echo "::error::cannot resolve a version from tag '$tag'; expected a tag like v1.2.3"
+            exit 1
           fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "releasing $tag"
 
-      - name: Verify the commit message versions match the build files
-        if: steps.parse.outputs.publish == 'true'
+      - name: Verify the tag matches the build files
         env:
-          VERSION: ${{ steps.parse.outputs.version }}
-          CODE: ${{ steps.parse.outputs.code }}
+          VERSION: ${{ steps.version.outputs.version }}
+          TAG: ${{ steps.version.outputs.tag }}
         run: |
           gradle_name=$(sed -n 's/^ *versionName = "\(.*\)"$/\1/p' app/build.gradle.kts)
-          gradle_code=$(sed -n 's/^ *versionCode = \(.*\)$/\1/p' app/build.gradle.kts)
-          echo "commit message: $VERSION ($CODE); build files: $gradle_name ($gradle_code)"
-          if [[ "$VERSION" != "$gradle_name" || "$CODE" != "$gradle_code" ]]; then
-            echo "::error::version mismatch: update app/build.gradle.kts to versionName \"$VERSION\" and versionCode $CODE, or fix the commit message"
+          echo "tag: $TAG -> version $VERSION; app/build.gradle.kts versionName: $gradle_name"
+          if [[ "$VERSION" != "$gradle_name" ]]; then
+            echo "::error::version mismatch: set versionName \"$VERSION\" (and bump versionCode) in app/build.gradle.kts before tagging $TAG"
             exit 1
           fi
 
       - name: Build release notes
-        if: steps.parse.outputs.publish == 'true'
         env:
-          VERSION: ${{ steps.parse.outputs.version }}
+          TAG: ${{ steps.version.outputs.tag }}
         run: |
-          previous=$(git describe --tags --match 'v*' --abbrev=0 2>/dev/null || true)
+          previous=$(git describe --tags --match 'v*' --abbrev=0 HEAD^ 2>/dev/null || true)
           {
             if [[ -n "$previous" ]]; then
               echo "Changes since $previous:"
               git log "$previous"..HEAD --pretty='- %s (%h)'
               echo
-              echo "**Full Changelog**: https://github.com/Ujhhgtg/Via/compare/$previous...v$VERSION"
+              echo "**Full Changelog**: https://github.com/${{ github.repository }}/compare/$previous...$TAG"
             else
               git log --pretty='- %s (%h)'
             fi
           } > "$RUNNER_TEMP/release-notes.md"
 
       - name: Generate SHA256SUMS
-        if: steps.parse.outputs.publish == 'true'
         working-directory: apks
         run: sha256sum *.apk > SHA256SUMS
 
       - name: Create the release and upload APKs
-        if: steps.parse.outputs.publish == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          VERSION: ${{ steps.parse.outputs.version }}
+          TAG: ${{ steps.version.outputs.tag }}
         run: |
-          if gh release view "v$VERSION" --json id > /dev/null 2>&1; then
-            echo "Release v$VERSION already exists; refreshing notes and assets"
-            gh release edit "v$VERSION" \
-              --title "v$VERSION" \
+          if gh release view "$TAG" --json id > /dev/null 2>&1; then
+            echo "Release $TAG already exists; refreshing notes and assets"
+            gh release edit "$TAG" \
+              --title "$TAG" \
               --notes-file "$RUNNER_TEMP/release-notes.md"
-            gh release upload "v$VERSION" apks/* --clobber
+            gh release upload "$TAG" apks/* --clobber
           else
-            gh release create "v$VERSION" \
-              --target "$GITHUB_SHA" \
-              --title "v$VERSION" \
+            gh release create "$TAG" \
+              --verify-tag \
+              --title "$TAG" \
               --notes-file "$RUNNER_TEMP/release-notes.md" \
               apks/*
-            gh release upload "v$VERSION" apks/SHA256SUMS --clobber
           fi
